@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Daily Plan - Vitality Fitness</title>
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css" />
+    <link rel="stylesheet" href="css/style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/data-service.js"></script>
+
+    <style>
+        /* ── Plan item row ── */
+        .plan-item {
+            display: flex;
+            align-items: center;
+            background: var(--bg-cream, #fff9f9);
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            border-radius: 14px;
+            gap: 10px;
+            box-shadow: 0 2px 8px rgba(255,183,178,0.08);
+        }
+        .plan-item.done {
+            opacity: 0.6;
+            background: #E8F5E9;
+        }
+        .plan-item.done .plan-item-title {
+            text-decoration: line-through;
+            color: #aaa;
+        }
+
+        /* Native checkbox */
+        .plan-check {
+            width: 22px; height: 22px;
+            accent-color: #FFB7B2;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .plan-item-title {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            color: #333;
+            line-height: 1.4;
+        }
+
+        /* Duration stepper */
+        .duration-stepper {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .stepper-btn {
+            width: 26px; height: 26px;
+            border: 1.5px solid #FFB7B2;
+            border-radius: 50%;
+            background: #fff;
+            color: #FFB7B2;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            line-height: 1;
+        }
+        .stepper-btn:active { background: #FFB7B2; color: #fff; }
+        .stepper-val {
+            min-width: 30px;
+            text-align: center;
+            font-size: 13px;
+            color: #555;
+        }
+
+        /* Remove button */
+        .btn-remove {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px 6px;
+            font-size: 17px;
+            color: #ddd;
+            flex-shrink: 0;
+        }
+        .btn-remove:active { color: #e57373; }
+
+        /* Empty state */
+        .plan-empty {
+            text-align: center;
+            padding: 48px 20px 32px;
+        }
+        .plan-empty-icon { font-size: 48px; margin-bottom: 12px; }
+        .plan-empty-text { color: #bbb; font-size: 14px; margin-bottom: 20px; }
+        .btn-browse {
+            display: inline-block;
+            padding: 10px 28px;
+            background: #FFB7B2;
+            color: #fff;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 700;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+        }
+
+        /* Add more button */
+        .btn-add-more {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin-top: 20px;
+            border: 2px dashed #FFB7B2;
+            border-radius: 999px;
+            background: #fff;
+            color: #FFB7B2;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn-add-more:active { background: #fff5f5; }
+    </style>
+</head>
+<body>
+    <div id="app" class="page-container">
+        <h1 class="header-title">Today's Plan</h1>
+
+        <!-- Summary card -->
+        <div class="card" style="text-align: center; background: var(--warm-yellow, #FDFD96);">
+            <h2 style="margin: 0;">{{ todayDate }}</h2>
+            <div style="font-size: 2rem; font-weight: bold; color: var(--primary-pink, #FFB7B2); margin-top: 8px;">
+                🔥 {{ totalCalories }} kcal
+            </div>
+            <p style="margin-top: 4px; font-size: 0.9rem; color: #666;">
+                {{ completedCount }} / {{ plan.videos.length }} Completed
+            </p>
+        </div>
+
+        <!-- Empty state -->
+        <div v-if="plan.videos.length === 0 && !loading" class="card plan-empty">
+            <div class="plan-empty-icon">🏃‍♀️</div>
+            <div class="plan-empty-text">今天还没有计划哦～<br>No plan for today yet.</div>
+            <a class="btn-browse" href="index.html">Browse Videos</a>
+        </div>
+
+        <!-- Loading state -->
+        <div v-if="loading" class="card" style="text-align:center; padding: 40px; color: #ccc;">
+            加载中…
+        </div>
+
+        <!-- Plan list -->
+        <div v-if="plan.videos.length > 0">
+            <h3 class="section-title">My Routine</h3>
+
+            <div
+                v-for="(item, index) in plan.videos"
+                :key="item.id"
+                class="plan-item"
+                :class="{ done: item.completed }"
+            >
+                <!-- Checkbox -->
+                <input
+                    type="checkbox"
+                    class="plan-check"
+                    v-model="item.completed"
+                    @change="savePlan"
+                />
+
+                <!-- Title -->
+                <span class="plan-item-title">{{ item.title }}</span>
+
+                <!-- Duration stepper -->
+                <div class="duration-stepper">
+                    <button class="stepper-btn" @click="changeDuration(item, -1)">−</button>
+                    <span class="stepper-val">{{ item.duration }}min</span>
+                    <button class="stepper-btn" @click="changeDuration(item, 1)">+</button>
+                </div>
+
+                <!-- Remove -->
+                <button class="btn-remove" @click="removeVideo(index)">🗑️</button>
+            </div>
+
+            <button class="btn-add-more" onclick="window.location.href='index.html'">
+                + Add More Videos
+            </button>
+        </div>
+
+        <!-- Tab Bar -->
+        <van-tabbar v-model="activeNav" active-color="#FFB7B2" inactive-color="#888">
+            <van-tabbar-item icon="play-circle-o" url="index.html">Videos</van-tabbar-item>
+            <van-tabbar-item icon="todo-list-o" url="plan.html">Plan</van-tabbar-item>
+            <van-tabbar-item icon="calendar-o" url="calendar.html">Calendar</van-tabbar-item>
+            <van-tabbar-item icon="user-o" url="profile.html">Me</van-tabbar-item>
+        </van-tabbar>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const activeNav = ref(1);
+                const loading = ref(true);
+                const todayStr = new Date().toISOString().split('T')[0];
+                const plan = ref({ videos: [], totalCalories: 0 });
+
+                const loadPlan = async () => {
+                    loading.value = true;
+                    plan.value = await window.AppApi.getPlan(todayStr);
+                    loading.value = false;
+                };
+
+                const savePlan = async () => {
+                    plan.value.totalCalories = window.AppApi.calcCalories(plan.value.videos);
+                    await window.AppApi.savePlan(todayStr, JSON.parse(JSON.stringify(plan.value)));
+                };
+
+                const recalc = async () => {
+                    plan.value.totalCalories = window.AppApi.calcCalories(plan.value.videos);
+                    await savePlan();
+                };
+
+                const changeDuration = async (item, delta) => {
+                    const next = (item.duration || 0) + delta;
+                    if (next < 1 || next > 120) return;
+                    item.duration = next;
+                    await recalc();
+                };
+
+                const removeVideo = async (index) => {
+                    plan.value.videos.splice(index, 1);
+                    await recalc();
+                };
+
+                const completedCount = computed(() => plan.value.videos.filter(v => v.completed).length);
+                const totalCalories = computed(() => plan.value.totalCalories);
+
+                onMounted(async () => {
+                    const user = await window.AuthUtils.requireAuth();
+                    if (!user) return;
+                    await loadPlan();
+                });
+
+                return {
+                    activeNav,
+                    loading,
+                    todayDate: new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }),
+                    plan,
+                    totalCalories,
+                    completedCount,
+                    savePlan, recalc, changeDuration, removeVideo
+                };
+            }
+        }).use(vant).mount('#app');
+    </script>
+</body>
+</html>
